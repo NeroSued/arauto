@@ -246,7 +246,7 @@ export const register: Register = on => {
   const pendentes = new Map<string, Pendencia>()
 
   on('session.start', async ($, e, next) => {
-    projeto = e.cwd.split('/').filter(Boolean).pop() ?? ''
+    projeto = e.cwd.split(/[\\/]/).filter(Boolean).pop() ?? ''
     const sessao = await $.session.id()
 
     const atualizarStatus = async () => {
@@ -338,7 +338,7 @@ export const register: Register = on => {
           if (tarefa.tipo === 'pensamento' && (tarefa.turno !== turno?.id || fila.length > 0)) continue
           try {
             const raiz = await $.session.root()
-            projeto = raiz.split('/').filter(Boolean).pop() ?? projeto
+            projeto = raiz.split(/[\\/]/).filter(Boolean).pop() ?? projeto
           } catch {}
           const comPrefixo = c.dizerProjeto && projeto !== '' && !tarefa.semPrefixo
           const texto = comPrefixo ? `${projeto}. ${gerada.texto}` : gerada.texto
