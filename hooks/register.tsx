@@ -9,6 +9,7 @@ import type { Recursos } from './voz'
 import { extrairLinha, instrucaoDaLinha, temLinha, tirarLinha } from './linha'
 import type { LinhaFalada } from './linha'
 import { SEM_CHAVE, apagarChave, gravarChave, legendaDaChave, lerChave, mascarar } from './chave'
+import { PARAR_NO_WINDOWS, descobrirBash, falarNoWindows, trocarBash } from './windows'
 
 const PANE = 'arauto'
 const CARTAO = 'arauto-cartao'
@@ -365,14 +366,23 @@ export const register: Register = on => {
           tipoAtual = tarefa.tipo
           await marcar(tarefa.guardado, 'falando')
           const recursos: Recursos = {
-            falarNoSistema: (t, opcoes) => $.audio.speak(t, opcoes),
-            rodar: (argv, init) => $.process.run(argv, init),
+            falarNoSistema: async (t, opcoes) => {
+              if ((await descobrirBash((a, i) => $.process.run(a, i))).windows) {
+                return falarNoWindows((a, i) => $.process.run(a, i), t)
+              }
+              return $.audio.speak(t, opcoes)
+            },
+            rodar: async (argv, init) => $.process.run(await trocarBash((a, i) => $.process.run(a, i), argv), init),
             tocar: (clip, opcoes) => $.audio.play(clip, opcoes),
             tocarFluxo: async (script, env, signal, limiteMs) => {
               const marca = `arauto-fala-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-              const fluxo = $.process.spawn({ argv: ['/bin/bash', '-c', script, marca], env })
+              const bash = await descobrirBash((a, i) => $.process.run(a, i))
+              const fluxo = $.process.spawn({ argv: [bash.caminho, '-c', script, marca], env })
               const parar = () => {
-                void $.process.run(['/usr/bin/pkill', '-TERM', '-f', marca]).catch(() => undefined)
+                const argv = bash.windows
+                  ? [bash.caminho, '-c', PARAR_NO_WINDOWS, 'arauto-parar', marca]
+                  : ['/usr/bin/pkill', '-TERM', '-f', marca]
+                void $.process.run(argv).catch(() => undefined)
               }
               if (signal.aborted) parar()
               signal.addEventListener('abort', parar, { once: true })
@@ -581,8 +591,8 @@ export const register: Register = on => {
       await abrirPainel()
     }
 
-    const rodarScript = (argv: readonly string[], init?: { stdin?: string; timeoutMs?: number }) =>
-      $.process.run(argv, init)
+    const rodarScript = async (argv: readonly string[], init?: { stdin?: string; timeoutMs?: number }) =>
+      $.process.run(await trocarBash((a, i) => $.process.run(a, i), argv), init)
 
     const atualizarChave = async () => {
       const lida = await lerChave(rodarScript).catch(() => null)

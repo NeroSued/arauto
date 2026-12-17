@@ -91,13 +91,24 @@ const mac: MotorDeVoz = {
 // Com ARAUTO_CACHE_ID, o mp3 fica guardado e a próxima vez toca do disco.
 const SCRIPT_FLUXO = `set -u
 PLAY=()
-for p in /opt/homebrew/bin/mpg123 /usr/local/bin/mpg123; do [ -x "$p" ] && { PLAY=("$p" -q); break; }; done
+WINGET=""
+if [ -n "\${LOCALAPPDATA:-}" ] && command -v cygpath >/dev/null 2>&1; then
+  WINGET="$(ls -d "$(cygpath -u "$LOCALAPPDATA")"/Microsoft/WinGet/Packages/*/*/bin 2>/dev/null | tr '\\n' ' ')"
+fi
+for p in /opt/homebrew/bin/mpg123 /usr/local/bin/mpg123 "$(command -v mpg123 2>/dev/null)"; do [ -n "$p" ] && [ -x "$p" ] && { PLAY=("$p" -q); break; }; done
 if [ \${#PLAY[@]} -eq 0 ]; then
-  for p in /opt/homebrew/bin/ffplay /usr/local/bin/ffplay; do [ -x "$p" ] && { PLAY=("$p" -nodisp -autoexit -loglevel quiet -i); break; }; done
+  for p in /opt/homebrew/bin/ffplay /usr/local/bin/ffplay "$(command -v ffplay 2>/dev/null)" $(for d in $WINGET; do echo "$d/ffplay.exe"; done); do [ -n "$p" ] && [ -x "$p" ] && { PLAY=("$p" -nodisp -autoexit -loglevel quiet -i); break; }; done
 fi
 [ \${#PLAY[@]} -gt 0 ] || { echo sem-tocador >&2; exit 4; }
 mata() { local f; for f in $(pgrep -P "$1"); do mata "$f"; done; kill "$1" 2>/dev/null; }
-trap 'for f in $(pgrep -P $$); do mata "$f"; done; exit 143' TERM INT
+para() {
+  if [ -r /proc/$$/winpid ] && command -v taskkill >/dev/null 2>&1; then
+    taskkill //F //T //PID "$(cat /proc/$$/winpid)" >/dev/null 2>&1
+  else
+    for f in $(pgrep -P $$); do mata "$f"; done
+  fi
+}
+trap 'para; exit 143' TERM INT
 CACHE=""
 [ -n "\${ARAUTO_CACHE_ID:-}" ] && CACHE="$HOME/Library/Caches/arauto/$ARAUTO_CACHE_ID.mp3"
 if [ -n "$CACHE" ] && [ -s "$CACHE" ]; then
