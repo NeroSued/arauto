@@ -1,6 +1,6 @@
 {
   "name": "arauto",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "Dá voz ao Claude Code: avisa falando quando termina, quando precisa de você ou quando algo dá errado.",
   "types": "./types/index.d.ts"
 }
