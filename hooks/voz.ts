@@ -91,13 +91,24 @@ const mac: MotorDeVoz = {
 // Com ARAUTO_CACHE_ID, o mp3 fica guardado e a próxima vez toca do disco.
 const SCRIPT_FLUXO = `set -u
 PLAY=()
-for p in /opt/homebrew/bin/mpg123 /usr/local/bin/mpg123; do [ -x "$p" ] && { PLAY=("$p" -q); break; }; done
+WINGET=""
+if [ -n "\${LOCALAPPDATA:-}" ] && command -v cygpath >/dev/null 2>&1; then
+  WINGET="$(ls -d "$(cygpath -u "$LOCALAPPDATA")"/Microsoft/WinGet/Packages/*/*/bin 2>/dev/null | tr '\\n' ' ')"
+fi
+for p in /opt/homebrew/bin/mpg123 /usr/local/bin/mpg123 "$(command -v mpg123 2>/dev/null)"; do [ -n "$p" ] && [ -x "$p" ] && { PLAY=("$p" -q); break; }; done
 if [ \${#PLAY[@]} -eq 0 ]; then
-  for p in /opt/homebrew/bin/ffplay /usr/local/bin/ffplay; do [ -x "$p" ] && { PLAY=("$p" -nodisp -autoexit -loglevel quiet -i); break; }; done
+  for p in /opt/homebrew/bin/ffplay /usr/local/bin/ffplay "$(command -v ffplay 2>/dev/null)" $(for d in $WINGET; do echo "$d/ffplay.exe"; done); do [ -n "$p" ] && [ -x "$p" ] && { PLAY=("$p" -nodisp -autoexit -loglevel quiet -i); break; }; done
 fi
 [ \${#PLAY[@]} -gt 0 ] || { echo sem-tocador >&2; exit 4; }
 mata() { local f; for f in $(pgrep -P "$1"); do mata "$f"; done; kill "$1" 2>/dev/null; }
-trap 'for f in $(pgrep -P $$); do mata "$f"; done; exit 143' TERM INT
+para() {
+  if [ -r /proc/$$/winpid ] && command -v taskkill >/dev/null 2>&1; then
+    taskkill //F //T //PID "$(cat /proc/$$/winpid)" >/dev/null 2>&1
+  else
+    for f in $(pgrep -P $$); do mata "$f"; done
+  fi
+}
+trap 'para; exit 143' TERM INT
 CACHE=""
 [ -n "\${ARAUTO_CACHE_ID:-}" ] && CACHE="$HOME/Library/Caches/arauto/$ARAUTO_CACHE_ID.mp3"
 if [ -n "$CACHE" ] && [ -s "$CACHE" ]; then
@@ -129,6 +140,11 @@ export const MODELO_FISH = 'drama-3'
 
 let semTocador = false
 
+// O corpo vai por variável de ambiente. No Windows o Git Bash recebe o ambiente na página de código
+// do sistema e estraga os acentos; com tudo em \uXXXX o JSON fica só ASCII e a Fish lê o mesmo texto.
+const soAscii = (json: string) =>
+  json.replace(/[\u007f-\uffff]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
+
 async function hashDe(texto: string): Promise<string> {
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto)))
   return [...bytes].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 32)
@@ -144,7 +160,7 @@ async function sintetizar(
   const inicio = Date.now()
   const pedido = JSON.stringify({ format: 'mp3', ...corpo })
   const bytes = new TextEncoder().encode(String(corpo.text ?? '')).length
-  const env: Record<string, string> = { FISH_MODEL: MODELO_FISH, FISH_TIMEOUT: String(segundos), FISH_BODY: pedido }
+  const env: Record<string, string> = { FISH_MODEL: MODELO_FISH, FISH_TIMEOUT: String(segundos), FISH_BODY: soAscii(pedido) }
   if (!semTocador) {
     if (guardar) env.ARAUTO_CACHE_ID = await hashDe(`${MODELO_FISH}|${pedido}`)
     const r = await recursos.tocarFluxo(SCRIPT_FLUXO, env, signal, (segundos + 10) * 1000)
