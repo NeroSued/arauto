@@ -140,6 +140,11 @@ export const MODELO_FISH = 'drama-3'
 
 let semTocador = false
 
+// O corpo vai por variável de ambiente. No Windows o Git Bash recebe o ambiente na página de código
+// do sistema e estraga os acentos; com tudo em \uXXXX o JSON fica só ASCII e a Fish lê o mesmo texto.
+const soAscii = (json: string) =>
+  json.replace(/[\u007f-\uffff]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
+
 async function hashDe(texto: string): Promise<string> {
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto)))
   return [...bytes].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 32)
@@ -155,7 +160,7 @@ async function sintetizar(
   const inicio = Date.now()
   const pedido = JSON.stringify({ format: 'mp3', ...corpo })
   const bytes = new TextEncoder().encode(String(corpo.text ?? '')).length
-  const env: Record<string, string> = { FISH_MODEL: MODELO_FISH, FISH_TIMEOUT: String(segundos), FISH_BODY: pedido }
+  const env: Record<string, string> = { FISH_MODEL: MODELO_FISH, FISH_TIMEOUT: String(segundos), FISH_BODY: soAscii(pedido) }
   if (!semTocador) {
     if (guardar) env.ARAUTO_CACHE_ID = await hashDe(`${MODELO_FISH}|${pedido}`)
     const r = await recursos.tocarFluxo(SCRIPT_FLUXO, env, signal, (segundos + 10) * 1000)
