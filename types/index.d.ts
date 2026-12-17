@@ -27,11 +27,14 @@ export type TipoAgente = 'pesquisa' | 'revisao' | 'codigo'
 
 export type Motor = 'fish' | 'mac'
 
+export type ModeloFish = 'drama-3' | 's3-pro-free'
+
 export type Config = {
   versao: number
   mudo: boolean
   funcoes: Record<FuncaoId, boolean>
   motor: Motor
+  modeloFish: ModeloFish
   voz: string
   vozMac: string
   persona: Persona

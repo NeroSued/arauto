@@ -50,6 +50,8 @@ Nunca fala código, caminhos, links, chaves, tokens ou senhas. Se a Fish falhar,
 
 A chave fica em `~/.config/arauto/fish-audio.header`, só com permissão para o seu usuário, e não passa pelo Claude. Sem chave, o Arauto fala com a voz do Mac.
 
+**Modelo da Fish:** no painel, em **Voz e persona › Modelo da Fish**, escolha entre o `drama-3` (padrão, mais expressivo, pago) e o `s3-pro-free` (grátis, com limite de uso justo da Fish). No grátis o painel não conta gasto.
+
 **No Windows:** precisa do [Git for Windows](https://git-scm.com/download/win) (o Arauto usa o Git Bash) e do `ffplay` para tocar a Fish (`winget install Gyan.FFmpeg`). A voz de reserva é a do próprio Windows, de preferência uma voz em português (Microsoft Maria).
 
 Abra uma sessão nova: o painel do Arauto aparece na lateral. `/arauto` abre o painel a qualquer momento. Para tirar o Arauto do caminho sem desinstalar, `/arauto off`; para voltar, `/arauto on`.

@@ -15,6 +15,7 @@ function motor(
   const tocados: string[] = []
   const pedidosAoModelo: string[] = []
   const chaveGuardada = { valor: chaveInicial }
+  const modeloEsperado = (store.config as { modeloFish?: string } | undefined)?.modeloFish ?? 'drama-3'
   const clock = mock.clock(on, { now: 1_000_000 })
   mock.store(on, { config: { funcoes: { temaPersonagem: false } }, ...store })
   on('command.register', (_, e) => ({ value: { command: e.name } }))
@@ -64,7 +65,7 @@ function motor(
       yield { stream: 'stderr' as const, text: 'erro={"message":"saldo insuficiente"}\n' }
       return { value: { code: 22, signal: null } }
     }
-    expect(env.FISH_MODEL).toBe('drama-3')
+    expect(env.FISH_MODEL).toBe(modeloEsperado)
     const corpo = JSON.parse(env.FISH_BODY ?? '{}') as Record<string, unknown> & { text: string; reference_id: string | string[] }
     expect(corpo.latency).toBeUndefined()
     const id = env.ARAUTO_CACHE_ID
@@ -102,7 +103,7 @@ function motor(
     const corpo = JSON.parse(e.init?.env?.FISH_BODY ?? '{}') as { text: string; reference_id: string | string[] }
     corpos.push(corpo)
     ditas.push({ texto: corpo.text, voz: corpo.reference_id, motor: 'fish' })
-    expect(e.init?.env?.FISH_MODEL).toBe('drama-3')
+    expect(e.init?.env?.FISH_MODEL).toBe(modeloEsperado)
     return { value: { exitCode: 0, stdout: 'SUQz'.repeat(60), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
   on('audio.play', (_, e) => {
@@ -144,6 +145,16 @@ test('fala no fim de uma tarefa longa, no tom do resultado', async ($, on) => {
   expect(ditas[0]?.motor).toBe('fish')
   expect(ditas[0]?.voz).toBe(MORDOMO)
   expect(tocados).toEqual([])
+})
+
+test('com o s3-pro-free escolhido, pede esse modelo à Fish', async ($, on) => {
+  const { ditas, clock } = motor(on, undefined, { config: { modeloFish: 's3-pro-free', funcoes: { temaPersonagem: false } } })
+  await $.session.start(inicio)
+  await $.turn.start({ text: 'x', turnId: 't1' })
+  await $.turn.complete({ turnId: 't1', answer: 'feito', durationMs: 30_000, isAborted: false, reason: 'answer' })
+  await clock.settle()
+  expect(ditas.length).toBe(1)
+  expect(ditas[0]?.motor).toBe('fish')
 })
 
 test('se a Fish falha, fala com a voz do Mac', async ($, on) => {

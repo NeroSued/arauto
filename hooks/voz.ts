@@ -1,6 +1,6 @@
 import type { AudioClip, PlayOptions, ProcessRunInit, ProcessRunResult, SpeakOptions } from 'claude-code'
 
-import type { Config, Emocao, Motor, Replica } from '../types'
+import type { Config, Emocao, ModeloFish, Motor, Replica } from '../types'
 
 export type PedidoDeVoz = {
   texto: string
@@ -9,6 +9,7 @@ export type PedidoDeVoz = {
   velocidade: number
   signal: AbortSignal
   guardar?: boolean
+  modelo?: ModeloFish
 }
 
 export type PedidoDeDialogo = {
@@ -16,6 +17,7 @@ export type PedidoDeDialogo = {
   vozes: readonly [string, string]
   velocidade: number
   signal: AbortSignal
+  modelo?: ModeloFish
 }
 
 // Quanto o motor levou da chamada até o primeiro som (estimado), e o que enviou.
@@ -136,7 +138,15 @@ H="$HOME/.config/arauto/fish-audio.header"
 [ -r "$H" ] || { echo "chave da Fish Audio não encontrada" >&2; exit 3; }
 curl -sS --fail-with-body -m "$FISH_TIMEOUT" -H @"$H" -H 'content-type: application/json' -H "model: $FISH_MODEL" --data-binary "$FISH_BODY" https://api.fish.audio/v1/tts | base64`
 
-export const MODELO_FISH = 'drama-3'
+export const MODELO_FISH: ModeloFish = 'drama-3'
+
+// Modelos da Fish que dá para escolher no painel. O s3-pro-free é o s3-pro de graça, com limite de uso justo.
+export const MODELOS_FISH: readonly { id: ModeloFish; nome: string; gratis: boolean }[] = [
+  { id: 'drama-3', nome: 'drama-3 (mais expressivo, pago)', gratis: false },
+  { id: 's3-pro-free', nome: 's3-pro-free (grátis, uso justo)', gratis: true },
+]
+
+const gratis = (modelo: ModeloFish) => MODELOS_FISH.some(m => m.id === modelo && m.gratis)
 
 let semTocador = false
 
@@ -156,13 +166,15 @@ async function sintetizar(
   signal: AbortSignal,
   segundos: number,
   guardar = false,
+  modelo: ModeloFish = MODELO_FISH,
 ): Promise<ResultadoDeVoz> {
   const inicio = Date.now()
   const pedido = JSON.stringify({ format: 'mp3', ...corpo })
-  const bytes = new TextEncoder().encode(String(corpo.text ?? '')).length
-  const env: Record<string, string> = { FISH_MODEL: MODELO_FISH, FISH_TIMEOUT: String(segundos), FISH_BODY: soAscii(pedido) }
+  // Só conta bytes no modelo pago: é o que vira custo no painel.
+  const bytes = gratis(modelo) ? 0 : new TextEncoder().encode(String(corpo.text ?? '')).length
+  const env: Record<string, string> = { FISH_MODEL: modelo, FISH_TIMEOUT: String(segundos), FISH_BODY: soAscii(pedido) }
   if (!semTocador) {
-    if (guardar) env.ARAUTO_CACHE_ID = await hashDe(`${MODELO_FISH}|${pedido}`)
+    if (guardar) env.ARAUTO_CACHE_ID = await hashDe(`${modelo}|${pedido}`)
     const r = await recursos.tocarFluxo(SCRIPT_FLUXO, env, signal, (segundos + 10) * 1000)
     const cache = r.stderr.includes('cache\n')
     if (r.primeiroSom !== undefined) {
@@ -191,22 +203,23 @@ const ritmoFish = (velocidade: number) =>
   Math.min(2, Math.max(0.5, Number((velocidade / VELOCIDADE_NORMAL).toFixed(2))))
 
 const fish: MotorDeVoz = {
-  nome: 'Fish Audio (drama-3)',
+  nome: 'Fish Audio',
   vozes: [
     { id: 'd9bc9ab6317040d28307ee6d89c73ca0', nome: 'Mordomo de IA', descricao: 'Mark l: masculina, madura, calma e formal' },
     { id: 'df1fa6d2ae194b3ebcbae60df48fde35', nome: 'Narrador Propagandas', descricao: 'masculina, confiante, de locução' },
     { id: '5b5a485751824c1993e210602cee16cb', nome: 'Voz feminina', descricao: 'jovem, clara e animada' },
   ],
-  falar: (recursos, { texto, emocao, voz, velocidade, signal, guardar }) =>
+  falar: (recursos, { texto, emocao, voz, velocidade, signal, guardar, modelo }) =>
     sintetizar(
       recursos,
       { text: `[${emocao}] ${texto}`, reference_id: voz, prosody: { speed: ritmoFish(velocidade) } },
       signal,
       25,
       guardar,
+      modelo,
     ),
   // Um pedido só: cada réplica abre com <|speaker:N|>, N sendo a posição da voz em reference_id.
-  dialogo: (recursos, { replicas, vozes, velocidade, signal }) =>
+  dialogo: (recursos, { replicas, vozes, velocidade, signal, modelo }) =>
     sintetizar(
       recursos,
       {
@@ -217,6 +230,8 @@ const fish: MotorDeVoz = {
       },
       signal,
       90,
+      false,
+      modelo,
     ),
 }
 

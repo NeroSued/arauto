@@ -1,10 +1,10 @@
 import { atom, read, update } from 'claude-code'
 import type { Register, Timer } from 'claude-code'
 
-import type { ChaveFish, Config, Emocao, Fala, FuncaoId, Motor, NivelPensamento, Persona, Replica, Secao, Tempos, TipoAgente, TipoFala } from '../types'
+import type { ChaveFish, Config, Emocao, Fala, FuncaoId, ModeloFish, Motor, NivelPensamento, Persona, Replica, Secao, Tempos, TipoAgente, TipoFala } from '../types'
 import { PERSONAS, fraseFixa, gerarDialogo, gerarFrase, limpar } from './fala'
 import type { PedidoDeFrase } from './fala'
-import { MOTORES, VOZES_AGENTE_PADRAO, VOZ_PADRAO, custoFish, motorDe, nomeDaVoz, parceira } from './voz'
+import { MODELOS_FISH, MODELO_FISH, MOTORES, VOZES_AGENTE_PADRAO, VOZ_PADRAO, custoFish, motorDe, nomeDaVoz, parceira } from './voz'
 import type { Recursos } from './voz'
 import { extrairLinha, instrucaoDaLinha, temLinha, tirarLinha } from './linha'
 import type { LinhaFalada } from './linha'
@@ -58,6 +58,7 @@ const PADRAO: Config = {
   mudo: false,
   funcoes: Object.fromEntries(FUNCOES.map(f => [f.id, f.padrao])) as Record<FuncaoId, boolean>,
   motor: 'fish',
+  modeloFish: MODELO_FISH,
   voz: VOZ_PADRAO.fish,
   vozMac: VOZ_PADRAO.mac,
   persona: 'mordomo',
@@ -403,7 +404,7 @@ export const register: Register = on => {
               return { codigo: fim.code, stderr, primeiroSom }
             },
           }
-          const pedido = { texto, emocao: gerada.emocao, velocidade: c.velocidade, signal: controle.signal }
+          const pedido = { texto, emocao: gerada.emocao, velocidade: c.velocidade, signal: controle.signal, modelo: c.modeloFish }
           const dizer = (m: Motor, principal: string) =>
             replicas
               ? MOTORES[m].dialogo(recursos, {
@@ -411,6 +412,7 @@ export const register: Register = on => {
                   vozes: [principal, parceira(m, principal)],
                   velocidade: c.velocidade,
                   signal: controle.signal,
+                  modelo: c.modeloFish,
                 })
               : MOTORES[m].falar(recursos, { ...pedido, voz: principal, guardar: tarefa.fixa === true })
           let final: Fala = fala
@@ -704,6 +706,7 @@ export const register: Register = on => {
           maxFrases: salvo?.maxFrases,
           minSegundos: salvo?.minSegundos,
           dizerProjeto: salvo?.dizerProjeto,
+          modeloFish: salvo?.modeloFish,
         }
     const definidas = Object.fromEntries(Object.entries(preferencias).filter(([, v]) => v !== undefined))
     await update($, config, () => ({
@@ -1238,6 +1241,22 @@ export const register: Register = on => {
                 onSelect={v => salvar(atualCfg => trocarMotor(atualCfg, v === 'mac' ? 'mac' : 'fish'))}
               />,
             )}
+            {c.motor === 'fish' &&
+              linha(
+                'modeloFish',
+                'Modelo da Fish',
+                <Select
+                  key="modeloFish"
+                  value={c.modeloFish}
+                  options={MODELOS_FISH.map(m => ({ value: m.id, label: m.nome }))}
+                  onSelect={v =>
+                    salvar(atualCfg => ({
+                      ...atualCfg,
+                      modeloFish: MODELOS_FISH.some(m => m.id === v) ? (v as ModeloFish) : MODELO_FISH,
+                    }))
+                  }
+                />,
+              )}
             {linha(
               'voz',
               'Voz',
